@@ -452,8 +452,9 @@ class Dashboard(Page):
             note(self.running, "Claude Desktop is running. Backing up is fine. Quit it before you restore "
                                "so it doesn't overwrite restored files.", "warn").pack(fill="x")
         for c, st in s["categories"].items():
-            self.card_vars[c].set("%d items  ·  %d files  ·  %s" % (
-                st["items"], st["files"], engine.human_size(st["bytes"])))
+            self.card_vars[c].set("%d items  ·  %d files  ·  %s%s" % (
+                st["items"], st["files"], engine.human_size(st["bytes"]),
+                "\n+ %d inside plugins" % st["in_plugins"] if st.get("in_plugins") else ""))
         self.accounts.fill([("%s|%s" % (a["account"], a["org"]),
                              ((a["email"] or "") + ("  (signed in)" if a["current"] else ""),
                               a["account"], a["org"], a["user_skills"])) for a in s["accounts"]])

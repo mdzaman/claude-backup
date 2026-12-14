@@ -82,6 +82,8 @@ To move to another account, use **Move accounts**. It walks you through every st
 | **Settings** | MCP servers and preferences (`claude_desktop_config.json`), Claude Code `settings.json`, keybindings, MCP servers and per-project permissions from `~/.claude.json`, Cowork settings and scheduled tasks |
 | **History** | Claude Code transcripts, todos and plans, desktop Code session data, and claude.ai conversations from an export |
 
+Skills that came inside a plugin, including a skill you uploaded as its own plugin, are stored with that plugin, so they're counted and backed up under **Plugins**. The Dashboard shows how many there are, and each plugin lists the skills it carries.
+
 Ticking every category is a **full backup**. You can also open a category and pick single items, such as one skill or one project's transcripts.
 
 **Never backed up:** sign-in and OAuth tokens, `.credentials.json`, cookies, device keys, browser caches, and Claude Desktop's virtual machine image (about 10 GB). A restore never changes which account you're signed in to.
@@ -116,7 +118,7 @@ Backups are single files named like `claude-backup-20261107-202133-full.claudeba
 3. Tick the items to restore.
 4. Choose **Restore into**: the signed-in account, another account on this computer, or **Another account (enter its IDs)**.
 5. Choose where skills go:
-   - **Install into ~/.claude/skills.** They work right away in Claude Code, under any account.
+   - **Install into ~/.claude/skills.** They work right away in Claude Code, under any account. This also installs the skills inside any plugins you restore. If two skills share a name, the plugin's copy is installed as `<plugin>-<skill>`.
    - **Write .zip files to upload.** For Claude Desktop and claude.ai (see [Upload skills and plugins to an account](#upload-skills-and-plugins-to-an-account)).
    - **Write into the Claude Desktop local skills cache.** Quick, but Claude may replace it the next time it syncs.
 6. Choose what happens to files that already exist: **Replace** or **Keep existing**.

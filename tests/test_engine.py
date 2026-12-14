@@ -51,6 +51,9 @@ def make_home(root, acct, org, email, with_data=True):
         {"id": "plugin_Y", "name": "org-plugin", "installedBy": "org"},
     ]}))
     write(rpm / "plugin_X" / "README.md", "plugin")
+    write(rpm / "plugin_X" / "skills" / "px-skill" / "SKILL.md", "---\nname: px-skill\n---\nFrom a plugin.")
+    write(rpm / "plugin_X" / "skills" / "px-skill" / "ref" / "notes.md", "notes")
+    write(rpm / "plugin_X" / "skills" / "my-skill" / "SKILL.md", "same name as a user skill")
     write(rpm / "plugin_Y" / "README.md", "org plugin")
     ch = home / ".claude"
     write(ch / "CLAUDE.md", "Be terse.")
@@ -174,6 +177,29 @@ class EngineTest(unittest.TestCase):
         self.assertIn("files-b", cfg["mcpServers"])
         tasks = (env_b.account_dir(ACCT_B, ORG_B) / "scheduled-tasks.json").read_text()
         self.assertIn(ACCT_B, tasks)
+
+    def test_skills_inside_plugins(self):
+        r = engine.scan(self.env_a)
+        self.assertEqual(r["categories"]["skills"]["in_plugins"], 2)
+        plugin = next(i for i in r["items"] if i["id"] == "plugin:my-plugin")
+        self.assertEqual(plugin["skills"], 2)
+        self.assertIn("px-skill", plugin["description"])
+        path, _ = engine.backup(self.env_a, ["skills", "plugins"], out_dir=self.out)
+        home_b, desk_b = make_home(Path(self.tmp.name) / "b", ACCT_B, ORG_B, "b@example.com", with_data=False)
+        env_b = Env(home=home_b, desktop=desk_b)
+        res = engine.restore(env_b, path, skill_targets=["claude-code", "upload"], out_dir=self.out)
+        skills = home_b / ".claude" / "skills"
+        self.assertIn("From a plugin.", (skills / "px-skill" / "SKILL.md").read_text())
+        self.assertEqual((skills / "px-skill" / "ref" / "notes.md").read_text(), "notes")
+        # A plugin skill never overwrites a skill of the same name from this restore
+        self.assertIn("Do it.", (skills / "my-skill" / "SKILL.md").read_text())
+        self.assertEqual((skills / "my-plugin-my-skill" / "SKILL.md").read_text(), "same name as a user skill")
+        self.assertTrue((Path(res["out_dir"]) / "plugins-to-upload" / "my-plugin.zip").exists())
+        engine.undo(res["snapshot"])
+        self.assertFalse(skills.exists())
+        # Not asked for: only the plugin upload zip is written
+        res = engine.restore(env_b, path, skill_targets=["upload"], out_dir=self.out, dry_run=True)
+        self.assertFalse(any("/.claude/skills/" in a["path"] for a in res["actions"]))
 
     def test_dry_run_and_skip_existing(self):
         path, _ = engine.backup(self.env_a, ["prompts"], out_dir=self.out)

@@ -237,6 +237,12 @@ def collect(env, categories, accounts="current", export_zip=None, redact_secrets
                           {"account": acct, "org": org, "name": p.get("name"),
                            "manifest_entry": p, "marketplace": p.get("marketplaceName")})
                 it.add_tree(rpm / p["id"])
+                names = plugin_skills(rel for rel, _ in it.entries)
+                if names:
+                    it.meta["skills"] = names
+                    it.meta["description"] = "Contains %d skill%s: %s" % (
+                        len(names), "" if len(names) == 1 else "s",
+                        ", ".join(names[:6]) + (", ..." if len(names) > 6 else ""))
                 items.append(it)
             km = env.account_dir(acct, org) / "cowork_plugins" / "known_marketplaces.json"
             if km.exists():
@@ -409,6 +415,16 @@ def _skill_description(path):
     return m.group(1).strip().strip("\"'") if m else ""
 
 
+def plugin_skills(paths):
+    """Names of the skills a plugin carries: every ``skills/<name>/SKILL.md``."""
+    out = []
+    for p in paths:
+        parts = p.split("/")
+        if len(parts) == 3 and parts[0] == "skills" and parts[2] == "SKILL.md":
+            out.append(parts[1])
+    return sorted(out)
+
+
 def _project_label(dirname):
     return dirname.replace("-", "/") if dirname.startswith("-") else dirname
 
@@ -422,6 +438,8 @@ def scan(env, accounts="current", export_zip=None):
         s["items"] += 1
         s["files"] += len(it.entries)
         s["bytes"] += it.size()
+    # Skills packaged inside plugins are backed up with their plugin.
+    summary["skills"]["in_plugins"] = sum(len(it.meta.get("skills") or ()) for it in items)
     return {
         "current_account": {"account": acct, "org": org, "email": email},
         "accounts": env.accounts(),
@@ -435,7 +453,8 @@ def scan(env, accounts="current", export_zip=None):
 def _item_summary(it):
     return {"id": it.id, "category": it.category, "title": it.title, "files": len(it.entries),
             "bytes": it.size(), "restore": it.restore,
-            "account": it.meta.get("account"), "description": it.meta.get("description", "")}
+            "account": it.meta.get("account"), "description": it.meta.get("description", ""),
+            "skills": len(it.meta.get("skills") or ())}
 
 
 # --------------------------------------------------------------------------
@@ -641,6 +660,7 @@ def plan_restore(env, path, item_ids=None, categories=None, target=None,
     skill_targets = set(skill_targets or ())
     ops, warnings = [], []
     needs_account = False
+    cc_skill_names = set()    # folders this restore puts in ~/.claude/skills
 
     selected = [i for i in m["items"]
                 if (not item_ids or i["id"] in item_ids)
@@ -677,6 +697,7 @@ def plan_restore(env, path, item_ids=None, categories=None, target=None,
         elif kind == "skill":
             name = it["meta"].get("name") or it["title"]
             if "claude-code" in skill_targets:
+                cc_skill_names.add(name)
                 dest_base = env.claude_home / "skills" / name
                 for f in files:
                     ops.append(Op("write", dest_base / f["path"], it["id"], member(f), mapping))
@@ -703,6 +724,18 @@ def plan_restore(env, path, item_ids=None, categories=None, target=None,
             ops.append(Op("zip", out_dir / "plugins-to-upload" / (name + ".zip"), it["id"],
                           [(f["path"], member(f)) for f in files],
                           note="Upload in Claude: Customize > Plugins > Upload"))
+            if "claude-code" in skill_targets:
+                # Skills packaged in the plugin also work on their own in Claude Code.
+                dirs = {}
+                for sk in plugin_skills(f["path"] for f in files):
+                    dirs[sk] = "%s-%s" % (name, sk) if sk in cc_skill_names else sk
+                    cc_skill_names.add(dirs[sk])
+                for f in files:
+                    parts = f["path"].split("/", 2)
+                    if len(parts) == 3 and parts[0] == "skills" and parts[1] in dirs:
+                        ops.append(Op("write", env.claude_home / "skills" / dirs[parts[1]] / parts[2],
+                                      it["id"], member(f), mapping,
+                                      note="Skill from the %s plugin" % name))
             if "desktop" in skill_targets and base is not None:
                 for f in files:
                     ops.append(Op("write", base / f["path"], it["id"], member(f), mapping))

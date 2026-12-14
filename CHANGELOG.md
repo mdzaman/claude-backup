@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Skills packaged inside plugins are now recognised. The Dashboard shows how many there are, each plugin lists the skills it carries, and a restore with **Install into ~/.claude/skills** ticked also installs them for Claude Code. Works with backups made by earlier versions.
+
 ## 1.2.0
 
 - Fully responsive interface for phones, tablets and desktops, with bottom navigation, card-style tables and larger touch targets.
